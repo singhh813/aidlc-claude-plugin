@@ -2,6 +2,22 @@
 description: Run the multi-agent AIDLC (AI-Driven Development Life Cycle) workflow for a feature or change
 ---
 
-Use the `aidlc` skill to orchestrate the multi-agent AI-Driven Development Life Cycle workflow for the following request. If the request is or contains a Jira ticket key (e.g. "PROJ-123"), start at Step -1 (delegate to aidlc-jira-fetcher); otherwise start at Step 0 (delegate to aidlc-scoper) and proceed through phases by delegating to the appropriate subagent at each step, per the aidlc skill's instructions — including running an independent `aidlc-reviewer` pass and pausing for human approval at each gate, unless this request says otherwise (e.g. contains `--no-review`/"skip review" to disable the reviewer for this run, or "run it all, don't stop for approval" to reduce human blocking on clean reviewer verdicts).
+Use the `aidlc` skill to orchestrate the AI-Driven Development Life Cycle workflow for the following request with zero ceremony overhead and auto-pilot execution:
+
+### 1. Pre-Flight Auto-Triage (Fast-Path for Small Changes)
+Before spawning any subagent, assess the request size:
+- **Small / Focused Changes (< 3 files, bug fix, single endpoint tweak, minor refactoring, no DB migrations, no auth changes)**:
+  - **Do NOT spawn `aidlc-scoper` or start multi-agent ceremony.**
+  - Execute directly via direct development mode (`[STANDALONE:dev]`): make the targeted code edit, run linters/formatters, execute relevant unit tests, and return in a single turn (~20 seconds, ~$0.02).
+
+### 2. Multi-Agent Staged Flow (For Non-Trivial Features)
+If the change is non-trivial (new service, complex feature, database migration, or cross-cutting architecture):
+1. **Intake**: If the request contains a Jira ticket key (e.g. "PROJ-123"), delegate to `aidlc-jira-fetcher`; otherwise delegate to `aidlc-scoper`.
+2. **Auto-Pilot Progression (Zero Gate Delay on Low Risk)**:
+   - Run on **Auto-Pilot** through intermediate stages (short design -> construction -> testing) without pausing for human approval at every step as long as intermediate outputs are clean (`STATUS: COMPLETED`).
+   - Present the deliverables, diff, and test summary **once at the end** for human review and sign-off.
+   - **Pause ONLY if**: an agent returns `NEEDS_INPUT` or `BLOCKED`, the reviewer flags `needs changes`, tests fail, or an explicit high-risk decision (DB schema migration, auth/crypto boundary) requires human confirmation.
+3. **Selective Review**: Audit only high-value gates (`03-design`, `04-implementation-code`, `06-pr-plan`), never intermediate planning documents.
+4. **Fresh Subagents**: Always delegate construction and testing to fresh subagent instances referencing disk artifacts to prevent token context bloat.
 
 Request: $ARGUMENTS

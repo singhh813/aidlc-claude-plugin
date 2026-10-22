@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "aidlc-claude-plugin"
-version = "1.1.0"
+version = "1.1.1"
 description = "AI-Driven Development Life Cycle (AIDLC) orchestrator and engineering skills suite for Claude Code"
 readme = "README.md"
 requires-python = ">=3.10"

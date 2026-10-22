@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 640" font-family="Segoe UI, Arial, sans-serif">
+  <rect width="1400" height="640" fill="#0f172a"/>
+  <text x="700" y="44" text-anchor="middle" font-size="26" font-weight="600" fill="#f8fafc">AIDLC (AI-Driven Development Life Cycle) Multi-Agent Workflow</text>
+  <defs>
+    <marker id="a" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#94a3b8"/></marker>
+  </defs>
+
+  <g font-size="14" fill="#e2e8f0">
+    <g transform="translate(30,80)">
+      <rect width="250" height="330" rx="12" fill="#1e293b" stroke="#38bdf8" stroke-width="2"/>
+      <text x="125" y="32" text-anchor="middle" font-size="18" font-weight="600" fill="#38bdf8">1. Intake &amp; Scoping</text>
+      <text x="125" y="58" text-anchor="middle" font-size="12" fill="#94a3b8">Ticket to 00-scope.md</text>
+      <rect x="25" y="85" width="200" height="50" rx="8" fill="#0c4a6e"/><text x="125" y="115" text-anchor="middle">aidlc-jira-fetcher</text>
+      <text x="125" y="152" text-anchor="middle" font-size="11" fill="#94a3b8">only if a ticket key is given</text>
+      <rect x="25" y="170" width="200" height="50" rx="8" fill="#0c4a6e"/><text x="125" y="200" text-anchor="middle">aidlc-scoper</text>
+      <text x="125" y="250" text-anchor="middle" font-size="12" fill="#94a3b8">trivial | lean | construction-only | full</text>
+      <text x="125" y="290" text-anchor="middle" font-size="11" fill="#94a3b8">Small change: fast path,</text>
+      <text x="125" y="306" text-anchor="middle" font-size="11" fill="#94a3b8">no scoper</text>
+    </g>
+    <g transform="translate(300,80)">
+      <rect width="250" height="330" rx="12" fill="#1e293b" stroke="#a78bfa" stroke-width="2"/>
+      <text x="125" y="32" text-anchor="middle" font-size="18" font-weight="600" fill="#a78bfa">2. Inception</text>
+      <text x="125" y="58" text-anchor="middle" font-size="12" fill="#94a3b8">Requirements, stories, design</text>
+      <rect x="25" y="85" width="200" height="50" rx="8" fill="#4c1d95"/><text x="125" y="115" text-anchor="middle">aidlc-requirements-analyst</text>
+      <rect x="25" y="150" width="200" height="50" rx="8" fill="#4c1d95"/><text x="125" y="180" text-anchor="middle">aidlc-story-writer</text>
+      <rect x="25" y="215" width="200" height="50" rx="8" fill="#4c1d95"/><text x="125" y="245" text-anchor="middle">aidlc-architect</text>
+      <text x="125" y="295" text-anchor="middle" font-size="11" fill="#94a3b8">Lean: design only.</text>
+      <text x="125" y="311" text-anchor="middle" font-size="11" fill="#94a3b8">Construction-only: skipped.</text>
+    </g>
+    <g transform="translate(570,80)">
+      <rect width="250" height="330" rx="12" fill="#1e293b" stroke="#4ade80" stroke-width="2"/>
+      <text x="125" y="32" text-anchor="middle" font-size="18" font-weight="600" fill="#4ade80">3. Construction</text>
+      <text x="125" y="58" text-anchor="middle" font-size="12" fill="#94a3b8">Plan, code, test plan, tests</text>
+      <rect x="25" y="85" width="200" height="60" rx="8" fill="#14532d"/><text x="125" y="112" text-anchor="middle">aidlc-implementer</text><text x="125" y="132" text-anchor="middle" font-size="11" fill="#94a3b8">plan, then code</text>
+      <rect x="25" y="165" width="200" height="60" rx="8" fill="#14532d"/><text x="125" y="192" text-anchor="middle">aidlc-tester</text><text x="125" y="212" text-anchor="middle" font-size="11" fill="#94a3b8">plan, then write and run tests</text>
+      <text x="125" y="265" text-anchor="middle" font-size="12" fill="#94a3b8">Failing tests stop the run</text>
+      <text x="125" y="283" text-anchor="middle" font-size="12" fill="#94a3b8">before any PR is opened</text>
+    </g>
+    <g transform="translate(840,80)">
+      <rect width="260" height="330" rx="12" fill="#1e293b" stroke="#22d3ee" stroke-width="2"/>
+      <text x="130" y="32" text-anchor="middle" font-size="18" font-weight="600" fill="#22d3ee">4. Delivery &amp; Verification</text>
+      <text x="130" y="58" text-anchor="middle" font-size="12" fill="#94a3b8">PR, merge check, API check</text>
+      <rect x="30" y="85" width="200" height="45" rx="8" fill="#164e63"/><text x="130" y="113" text-anchor="middle">aidlc-pr-publisher</text>
+      <rect x="30" y="145" width="200" height="45" rx="8" fill="#164e63"/><text x="130" y="173" text-anchor="middle">aidlc-deploy-watcher</text>
+      <rect x="30" y="205" width="200" height="45" rx="8" fill="#164e63"/><text x="130" y="233" text-anchor="middle">aidlc-api-verifier</text>
+      <text x="130" y="275" text-anchor="middle" font-size="11" fill="#94a3b8">Watcher and verifier run only</text>
+      <text x="130" y="291" text-anchor="middle" font-size="11" fill="#94a3b8">if the change touches an API.</text>
+      <text x="130" y="307" text-anchor="middle" font-size="11" fill="#94a3b8">A failure loops back to a fix.</text>
+    </g>
+    <g transform="translate(1120,80)">
+      <rect width="250" height="330" rx="12" fill="#1e293b" stroke="#f472b6" stroke-width="2"/>
+      <text x="125" y="32" text-anchor="middle" font-size="18" font-weight="600" fill="#f472b6">5. Operations</text>
+      <text x="125" y="58" text-anchor="middle" font-size="12" fill="#94a3b8">Only if marked active in scope</text>
+      <rect x="25" y="85" width="200" height="50" rx="8" fill="#831843"/><text x="125" y="115" text-anchor="middle">aidlc-ops-planner</text>
+      <text x="125" y="165" text-anchor="middle" font-size="12" fill="#94a3b8">Writes 08-operations.md:</text>
+      <text x="125" y="183" text-anchor="middle" font-size="12" fill="#94a3b8">deployment, rollback and</text>
+      <text x="125" y="201" text-anchor="middle" font-size="12" fill="#94a3b8">monitoring plan</text>
+    </g>
+  </g>
+
+  <g stroke="#94a3b8" stroke-width="2" marker-end="url(#a)">
+    <line x1="280" y1="245" x2="298" y2="245"/>
+    <line x1="550" y1="245" x2="568" y2="245"/>
+    <line x1="820" y1="245" x2="838" y2="245"/>
+    <line x1="1100" y1="245" x2="1118" y2="245"/>
+  </g>
+
+  <g fill="#e2e8f0" font-size="14">
+    <rect x="30" y="440" width="1340" height="170" rx="12" fill="#1e293b" stroke="#fbbf24" stroke-width="2"/>
+    <text x="700" y="470" text-anchor="middle" font-size="18" font-weight="600" fill="#fbbf24">Governance</text>
+
+    <rect x="60" y="490" width="380" height="95" rx="8" fill="#422006"/>
+    <text x="250" y="516" text-anchor="middle" font-weight="600">aidlc-reviewer (read-only)</text>
+    <text x="250" y="538" text-anchor="middle" font-size="12" fill="#cbd5e1">Default gates: 03-design, 04-implementation-code,</text>
+    <text x="250" y="556" text-anchor="middle" font-size="12" fill="#cbd5e1">06-pr-plan, and any auth, security or schema stage</text>
+
+    <rect x="510" y="490" width="380" height="95" rx="8" fill="#422006"/>
+    <text x="700" y="516" text-anchor="middle" font-weight="600">Human approval</text>
+    <text x="700" y="538" text-anchor="middle" font-size="12" fill="#cbd5e1">Auto-pilot on a clean verdict. Stops on "needs changes",</text>
+    <text x="700" y="556" text-anchor="middle" font-size="12" fill="#cbd5e1">BLOCKED, failed tests or a high-risk decision.</text>
+
+    <rect x="960" y="490" width="380" height="95" rx="8" fill="#422006"/>
+    <text x="1150" y="516" text-anchor="middle" font-weight="600">aidlc-gate-guard.py (PreToolUse hook)</text>
+    <text x="1150" y="538" text-anchor="middle" font-size="12" fill="#cbd5e1">Checks each stage tag against last_approved_stage</text>
+    <text x="1150" y="556" text-anchor="middle" font-size="12" fill="#cbd5e1">in .gate-state.json before any delegation runs</text>
+  </g>
+  <g stroke="#fbbf24" stroke-width="2" marker-end="url(#a)">
+    <line x1="440" y1="537" x2="508" y2="537"/>
+    <line x1="890" y1="537" x2="958" y2="537"/>
+  </g>
+  <text x="474" y="528" text-anchor="middle" font-size="11" fill="#fbbf24">verdict</text>
+  <text x="924" y="528" text-anchor="middle" font-size="11" fill="#fbbf24">state</text>
+</svg>

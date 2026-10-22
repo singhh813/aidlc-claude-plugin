@@ -19,6 +19,9 @@ Before classifying, check `skills/ticket-triage-and-resolution/SKILL.md` to dete
 
 ## Classification
 
+**Effective Default Principle**:
+Always favor the leanest, most token-effective path that safely delivers the change. Default to **Lean** or **Construction-Only** with **Risk: low** whenever the request is a standard enhancement, bug fix, or endpoint addition with clear intent. Reserve **Full three-phase run** and **Risk: high** strictly for novel multi-service architectures, database DDL/migrations, auth/security alterations, or breaking API contract changes.
+
 **Trivial — recommend skipping the whole workflow:**
 - Single well-specified change (fix this bug, rename this variable, add this one field)
 - Behavior, inputs, and outputs are already fully specified
