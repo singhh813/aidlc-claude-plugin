@@ -102,6 +102,7 @@ router = APIRouter(prefix="/orders", tags=["orders"])
 CurrentUser = Annotated[User, Depends(get_current_user)]
 OrderServiceDep = Annotated[OrderService, Depends(get_order_service)]
 
+
 @router.post("", response_model=OrderRead, status_code=status.HTTP_201_CREATED)
 async def create_order(
     payload: OrderCreate,
@@ -109,6 +110,7 @@ async def create_order(
     service: OrderServiceDep,
 ) -> OrderRead:
     return await service.create_order(owner_id=user.id, data=payload)
+
 
 @router.get("/{order_id}", response_model=OrderRead)
 async def get_order(

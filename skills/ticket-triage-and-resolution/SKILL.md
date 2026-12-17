@@ -96,6 +96,7 @@ Write an automated unit or integration test that reproduces the exact scenario.
 import pytest
 from httpx import AsyncClient
 
+
 @pytest.mark.asyncio
 async def test_regression_order_cancellation_race_condition(client: AsyncClient, mock_db_with_soft_deleted_order):
     """
@@ -103,7 +104,7 @@ async def test_regression_order_cancellation_race_condition(client: AsyncClient,
     Cancelling a soft-deleted order should return 404 rather than 500 NullReference.
     """
     response = await client.post("/api/v1/orders/999/cancel")
-    
+
     # Prior to fix: Crashed with 500 Internal Server Error
     # Expected after fix: Clean 404 Not Found
     assert response.status_code == 404

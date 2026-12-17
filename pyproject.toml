@@ -33,6 +33,11 @@ dev = [
     "mypy>=1.9.0",
 ]
 
+[tool.setuptools]
+# This repo is a Claude Code plugin, not an importable Python package.
+# Disable flat-layout auto-discovery (hooks/, agents/, skills/, commands/).
+py-modules = []
+
 [tool.pytest.ini_options]
 minversion = "8.0"
 testpaths = ["tests"]

@@ -42,6 +42,7 @@ description: Application security principles, vulnerability mitigation, and secu
   - Use constant-time comparison when verifying secrets, tokens, or webhook signatures:
     ```python
     import secrets
+
     is_valid = secrets.compare_digest(provided_signature, expected_signature)
     ```
 
@@ -68,6 +69,7 @@ description: Application security principles, vulnerability mitigation, and secu
   - When reading or writing user-specified filenames, resolve the absolute path and verify it remains contained within the designated base directory:
     ```python
     from pathlib import Path
+
     base_dir = Path("/var/app/uploads").resolve()
     target_path = (base_dir / filename).resolve()
     if not target_path.is_relative_to(base_dir):

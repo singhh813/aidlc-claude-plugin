@@ -113,15 +113,20 @@ description: Rules, architecture patterns, and optimization practices for buildi
 # apps/orders/selectors.py
 from apps.orders.models import Order
 
+
 def get_user_order(*, order_id: int, user_id: int) -> Order:
-    return Order.objects.select_related("customer").prefetch_related("items__product").get(
-        id=order_id, customer_id=user_id
+    return (
+        Order.objects.select_related("customer")
+        .prefetch_related("items__product")
+        .get(id=order_id, customer_id=user_id)
     )
+
 
 # apps/orders/services.py
 from django.db import transaction
 from apps.orders.models import Order
 from apps.orders.tasks import send_order_cancellation_email
+
 
 def cancel_order(*, order: Order, reason: str) -> Order:
     with transaction.atomic():
@@ -129,7 +134,7 @@ def cancel_order(*, order: Order, reason: str) -> Order:
         locked_order.status = Order.Status.CANCELLED
         locked_order.cancellation_reason = reason
         locked_order.save(update_fields=["status", "cancellation_reason", "updated_at"])
-        
+
         # Safe trigger after database commit
         transaction.on_commit(lambda: send_order_cancellation_email.delay(locked_order.id))
     return locked_order
