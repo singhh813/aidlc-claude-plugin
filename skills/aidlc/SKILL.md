@@ -16,6 +16,14 @@ Each subagent gets its own context window, its own tool restrictions, and (for t
 ### Context Hygiene & Token Conservation
 Subagents MUST write full artifacts directly to disk (`aidlc-docs/<feature-slug>/...`) and return only a 3–5 bullet summary and a status tag (`STATUS: COMPLETED | BLOCKED | NEEDS_INPUT`) to the orchestrator. Never copy the entire content of an artifact into the orchestrator's context window; link to the file on disk instead.
 
+## Cost discipline (applies to every run)
+
+- Prefer `/aidlc:quick` (budget mode) for tickets with clear acceptance criteria and no schema, auth or contract change: four delegations, no stage documents, one approval pause.
+- Pass paths and `git diff` to subagents, never pasted artifacts. Each pasted block is paid for again on every later turn.
+- Run `aidlc-reviewer` once per gate. Do not re-review unchanged work.
+- Resume an agent only for small edits. Use a fresh agent for each new phase.
+- Do not poll. If a PR is not merged, tell the human and stop.
+
 ## Review is required by default — the human can skip it
 
 By default the independent **`aidlc-reviewer`** runs only at the high-value gates: **`03-design`**, **`04-implementation-code`**, and **`06-pr-plan`** (plus any stage touching auth/security/schema). Scope, requirements, stories, implementation plan, test plan and operations get the human gate only — reviewing them cost the most and caught the least.
@@ -33,8 +41,8 @@ By default the independent **`aidlc-reviewer`** runs only at the high-value gate
   - Run the full 3-phase sequence (`01-requirements` -> `02-user-stories` -> `03-design` -> Construction) with independent review at each gate.
 - **Human-Reviewed Override (`--human-reviewed`, or when the human says "I have reviewed this" / "I reviewed everything")**:
   - Human review strictly supersedes LLM review.
-  - Write `{"human_reviewed": true, "enforcement": "on"}` to `.gate-state.json`.
-  - Skip all `aidlc-reviewer` delegations. The gate guard will immediately permit whatever stage the orchestrator needs.
+  - Write `{"human_reviewed": true, "approved_by": "<human name>", "human_reviewed_through": "<last stage the human reviewed>", "enforcement": "on"}` to `.gate-state.json`. Ask the human for their name if unknown. Without `approved_by` the gate guard ignores the override; stages after `human_reviewed_through` are gated normally.
+  - Skip all `aidlc-reviewer` delegations. The gate guard permits any stage up to `human_reviewed_through` and logs the override.
 - **If the human says `--no-review` or "skip review"** — skip review and set `{"enforcement": "off"}` in `.gate-state.json`.
 
 
@@ -44,7 +52,7 @@ The human can also re-enable review mid-run ("turn review back on") — from tha
 
 Skipping a stage isn't just discouraged by these instructions — it's mechanically blocked by a `PreToolUse` hook (`${CLAUDE_PLUGIN_ROOT}/hooks/aidlc-gate-guard.py`) that inspects every subagent delegation before it's allowed to run. This means the two rules below are load-bearing, not stylistic:
 
-1. **Every delegation prompt to a stage-producing subagent MUST start with a stage tag**: `[STAGE:<feature-slug>:<stage-id>]` as the first line of the prompt text, e.g. `[STAGE:inventory-rest-api:03-design]`. Valid `<stage-id>` values, in required order: `00-scope`, `01-requirements`, `02-user-stories`, `03-design`, `04-implementation-plan`, `04-implementation-code`, `05-test-plan`, `05-test-results`, `06-pr-plan`, `07-api-verification`, `08-operations`. (Jira intake and the reviewer itself aren't gated stages — no tag needed for `aidlc-jira-fetcher` or `aidlc-reviewer` delegations.) The hook denies any `Task`/`Agent` call whose prompt doesn't start with a recognized tag for a stage-producing subagent, and denies it if the tag's stage isn't the legitimate next step.
+1. **Every delegation prompt to a stage-producing subagent MUST start with a stage tag**: `[STAGE:<feature-slug>:<stage-id>]` as the first line of the prompt text, e.g. `[STAGE:inventory-rest-api:03-design]`. Valid `<stage-id>` values, in required order: `00-triage` (optional entry stage, Sentry issues only, run via `/aidlc:triage`), `00-scope`, `01-requirements`, `02-user-stories`, `03-design`, `04-implementation-plan`, `04-implementation-code`, `05-test-plan`, `05-test-results`, `06-pr-plan`, `07-api-verification`, `08-operations`. (Jira intake and the reviewer itself aren't gated stages — no tag needed for `aidlc-jira-fetcher` or `aidlc-reviewer` delegations.) The hook denies any `Task`/`Agent` call whose prompt doesn't start with a recognized tag for a stage-producing subagent, and denies it if the tag's stage isn't the legitimate next step.
 2. **After a stage is approved** (human said yes, whether or not review ran), you MUST record it before delegating the next stage: write/update `aidlc-docs/<feature-slug>/.gate-state.json` as `{"last_approved_stage": "<stage-id>", "enforcement": "on"}`. Do this with a direct file write, not a subagent delegation. The hook reads this file to decide whether the next stage's tag is actually allowed to proceed — if you forget to update it, your own next delegation will be blocked, which is the point.
 
 **If the human says "skip review" / `--no-review` for this run**: also write `{"enforcement": "off"}` to `.gate-state.json` immediately (create the file/directory if needed) — this disables the hook's blocking for the rest of the run, matching review being off. State this plainly to the human: no LLM review and no hard gate enforcement this run, only your own judgment on when to proceed. If the human re-enables review mid-run, flip `enforcement` back to `"on"` and set `last_approved_stage` to whatever the actual last-approved stage was, so the hook resumes from the correct point rather than from `"none"`.
@@ -56,12 +64,14 @@ If a delegation you expected to succeed gets denied by the hook, don't route aro
 ```
 aidlc-docs/
 └── <feature-slug>/
+    ├── 00-triage.md              # Sentry triage (only if started from a Sentry issue)
     ├── 00-scope.md
     ├── 01-requirements.md        # Inception
     ├── 02-user-stories.md        # Inception
     ├── 03-design.md              # Inception
     ├── 04-implementation-plan.md # Construction
     ├── 05-test-plan.md           # Construction
+    ├── 06-pr-plan.md             # Delivery
     ├── 07-api-verification.md    # Dev Deployment Verification (only if API-touching)
     └── 08-operations.md          # Operations (only if deployed/operated)
 ```
@@ -165,4 +175,4 @@ Track revision attempts. If `aidlc-reviewer` returns "needs changes" twice on th
 
 ## If a subagent type is missing
 
-If any expected subagent isn't available (not installed in `.claude/agents/`), tell the user which one and that this workflow expects it — don't silently do that stage's work yourself in the main conversation. This includes `aidlc-jira-fetcher` (only needed if starting from a ticket key), `aidlc-pr-publisher` (needed for Step 2.6), and `aidlc-reviewer` (needed at every gate unless review is turned off for the run) alongside the original nine. If `aidlc-reviewer` specifically is missing, tell the human review can't run and ask whether to proceed with human-only gates for this run rather than silently skipping it.
+If any expected subagent isn't available (not installed in `.claude/agents/`), tell the user which one and that this workflow expects it — don't silently do that stage's work yourself in the main conversation. This includes `aidlc-jira-fetcher` (only needed if starting from a ticket key), `aidlc-pr-publisher` (needed for Step 2.5), and `aidlc-reviewer` (needed at every gate unless review is turned off for the run) alongside the original nine. If `aidlc-reviewer` specifically is missing, tell the human review can't run and ask whether to proceed with human-only gates for this run rather than silently skipping it.

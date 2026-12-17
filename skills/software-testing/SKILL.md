@@ -1,261 +1,185 @@
 ---
 name: software-testing
-description: Comprehensive testing guide for Python and FastAPI applications. Use whenever writing, planning, debugging, or reviewing automated tests, including pytest fixtures, async HTTP client testing (httpx.AsyncClient), FastAPI dependency overrides, database isolation and rollback fixtures, mock strategies, parametrized edge cases, and test pyramid strategies (unit, integration, e2e).
+description: Testing rules for Python, FastAPI, and Django services. Use whenever writing, planning, debugging, or reviewing automated tests: pytest fixtures, httpx AsyncClient, pytest-django, dependency overrides, database isolation, slow database operation tests, concurrency & deadlock tests, mocking, parametrized cases, regression tests.
 ---
 
-# Software Testing & QA Best Practices
+# Testing Rules & Verification Standards
 
-Writing reliable, maintainable, and fast automated tests is essential for robust software delivery. This skill defines modern testing strategies for Python and FastAPI services using `pytest`, `pytest-asyncio`, `httpx`, and `SQLAlchemy`.
+## 0. Precedence and Execution Cost
+- Match the repo's existing test layout, fixtures, and naming conventions first. Reuse existing `conftest.py` fixtures before writing new ones.
+- **Fast feedback first**: Run the affected unit tests first (`pytest path/to/test_file.py -x -q`).
+- Separate fast in-memory tests from slow database/integration suites using pytest markers (`-m "not slow"`).
+- Read only the code under test and one sibling test file. Do not read the entire `tests/` tree.
 
----
+## 1. Layout and Naming
+- Mirror the source structure:
+  - `app/services/users.py` → `tests/services/test_users.py`
+  - `apps/orders/services.py` → `apps/orders/tests/test_services.py`
+  - Dedicated slow/heavy integration suites: `tests/integration/` or `tests/db/`
+- Name test functions descriptively: `test_<function>_<scenario>_<expected_result>`.
+- Shared fixtures live in the root `conftest.py`; module-scoped fixtures live next to their tests. Default to `scope="function"`; widen only for measured speed gains (e.g., test database container initialization).
 
-## 1. Testing Pyramid & Boundaries
+## 2. Pytest Configuration & Marker Categorization
+Configure explicit markers to differentiate quick unit tests from slow database/integration tests:
 
-Maintain a balanced distribution across test tiers:
-
-```
-        / \
-       /   \        End-to-End (E2E) (5-10%)
-      /     \       - Test entire system through public HTTP endpoints
-     /-------\      - Real database, real network/service boundaries
-    /         \     
-   /           \    Integration Tests (20-30%)
-  /             \   - Multiple units working together (Routers + DB + Service)
- /---------------\  - Real database in transaction rollback, mocked external APIs
-/                 \ 
-/                   \ Unit Tests (60-70%)
-/---------------------\ - Single function, class, or service in isolation
-                         - Fast execution (milliseconds), external I/O mocked
-```
-
----
-
-## 2. Pytest Configuration & Fixture Lifecycle
-
-Structure test suites cleanly using root and directory-level `conftest.py` files.
-
-### Pytest Configuration (`pyproject.toml`)
 ```toml
 [tool.pytest.ini_options]
-minversion = "8.0"
-addopts = "-ra -q --strict-markers --strict-config"
 asyncio_mode = "auto"
-testpaths = ["tests"]
-python_files = ["test_*.py"]
-python_functions = ["test_*"]
+asyncio_default_fixture_loop_scope = "function"
+addopts = "-ra --strict-markers --strict-config"
 markers = [
-    "unit: Fast, isolated unit tests",
-    "integration: Tests interacting with database or multiple subsystems",
-    "slow: Tests that take more than 1 second to run",
+    "slow: Marks tests that exceed 1s (deselect with '-m \"not slow\"')",
+    "db: Marks tests requiring real database access or migrations",
+    "concurrency: Marks stress, race-condition, and row-locking tests",
+    "integration: Marks cross-service or end-to-end integration flows",
 ]
 ```
 
-### Fixture Scoping & Cleanup Rules
-- Use `scope="session"` for expensive, immutable setup (e.g. database schema migrations, test engine creation).
-- Use `scope="function"` (default) for stateful resources (database sessions, HTTP clients, mocked state).
-- Always use the `yield` statement for fixtures requiring teardown:
+- With `asyncio_mode = "auto"`, write `async def test_...` with **no** manual `@pytest.mark.asyncio`.
+- Use only declared markers. Do not use `time.sleep()`; poll async state or mock time.
+- Identify bottleneck tests using `pytest --durations=10`.
 
-```python
-# tests/conftest.py
-import pytest
-from collections.abc import AsyncGenerator
+## 3. Fast Tests vs. Slow Database Tests Execution Model
+- **Developer Local Loop / Pre-commit**:
+  ```bash
+  # Runs fast unit tests, skips heavy DB and migration tests
+  pytest -m "not slow" -q
+  ```
+- **Targeted Database Verification**:
+  ```bash
+  # Runs database-specific tests (including slow DB operations)
+  pytest -m "db" -v
+  ```
+- **CI / Merge Gate**:
+  ```bash
+  # Runs complete test suite with coverage
+  pytest --cov=src --cov-fail-under=85
+  ```
 
-@pytest.fixture(scope="function")
-async def temp_resource() -> AsyncGenerator[Resource, None]:
-    # Setup phase
-    resource = await create_resource()
-    yield resource
-    # Teardown phase (guaranteed execution even if test fails)
-    await resource.cleanup()
-```
+## 4. Database Isolation & Transaction Rollbacks
+- **FastAPI / SQLAlchemy**:
+  - Guard destructive test setup: refuse to run unless the DB name ends in `_test` or points to a local container.
+  - Isolate fast database tests using savepoints rolled back on teardown:
+    ```python
+    @pytest.fixture
+    async def db_session(engine) -> AsyncIterator[AsyncSession]:
+        async with engine.connect() as conn:
+            trans = await conn.begin()
+            session = AsyncSession(
+                bind=conn,
+                join_transaction_mode="create_savepoint",
+                expire_on_commit=False,
+            )
+            yield session
+            await session.close()
+            await trans.rollback()
+    ```
+- **Django**:
+  - `@pytest.mark.django_db` automatically runs tests within an atomic transaction rollback.
+  - Use `factory_boy` factories to dynamically generate test model instances with sensible defaults.
 
----
+## 5. Slow & Heavy Database Operation Testing
+When testing operations that interact deeply with the database engine, mark them with `@pytest.mark.slow` and `@pytest.mark.db`.
 
-## 3. Testing FastAPI Applications
+### 5.1. Concurrency, Race Conditions & Row Locking
+- Test that pessimistic locks (`select_for_update()`) and transaction isolation prevent lost updates or double-spend race conditions.
+- **Django Concurrency**: Standard `@pytest.mark.django_db` uses a single transaction; concurrency testing requires real multi-connection commits:
+  `@pytest.mark.django_db(transaction=True)`
+- **SQLAlchemy Concurrency Pattern**:
+  ```python
+  @pytest.mark.slow
+  @pytest.mark.db
+  @pytest.mark.concurrency
+  async def test_concurrent_balance_deductions_prevent_race_condition(db_session_factory):
+      account_id = await create_test_account(initial_balance=100)
+      
+      # Simulate two concurrent transactions attempting to deduct 80 from 100
+      async def attempt_deduction():
+          async with db_session_factory() as session:
+              service = AccountService(session)
+              return await service.deduct_balance(account_id=account_id, amount=80)
+      
+      results = await asyncio.gather(attempt_deduction(), attempt_deduction(), return_exceptions=True)
+      
+      # Exactly one must succeed, the other must fail with InsufficientFunds or Conflict
+      successes = [r for r in results if not isinstance(r, Exception)]
+      failures = [r for r in results if isinstance(r, Exception)]
+      assert len(successes) == 1
+      assert len(failures) == 1
+  ```
 
-Test API endpoints using `httpx.AsyncClient` with Starlette's `ASGITransport`. This allows direct, in-memory async testing of the ASGI application without spawning an actual HTTP network listener.
+### 5.2. Database Migrations (Upgrade & Downgrade)
+- Test that Alembic or Django migrations run cleanly forward and backward against a real database instance:
+  ```python
+  @pytest.mark.slow
+  @pytest.mark.db
+  def test_alembic_migrations_upgrade_and_downgrade(alembic_runner):
+      # Test migration path forward to head
+      alembic_runner.upgrade("head")
+      # Test full reversal back to base
+      alembic_runner.downgrade("base")
+      # Ensure re-applying works idempotently
+      alembic_runner.upgrade("head")
+  ```
 
-### Base Test Fixtures (`tests/conftest.py`)
-```python
-import pytest
-from collections.abc import AsyncGenerator
-from httpx import ASGITransport, AsyncClient
-from src.main import app
+### 5.3. Bulk Operations & Large Dataset Ingestion
+- Test `bulk_create` and `bulk_update` performance, memory consumption, and batching limits ($1000+$ records).
+- Verify database query counts using `django-assert-num-queries` or SQLAlchemy event listeners:
+  ```python
+  @pytest.mark.slow
+  @pytest.mark.db
+  def test_bulk_order_processing_executes_constant_queries(db, django_assert_num_queries):
+      orders = OrderFactory.create_batch(500)
+      # Assert processing 500 orders executes a bounded number of queries (no N+1)
+      with django_assert_num_queries(3):
+          process_bulk_orders(orders)
+  ```
 
-@pytest.fixture(scope="function")
-async def client() -> AsyncGenerator[AsyncClient, None]:
-    """In-memory async client for testing FastAPI endpoints."""
-    transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://test") as ac:
-        yield ac
-```
+### 5.4. Database Constraints & Cascades
+- Test foreign key cascade or restrict rules (`ON DELETE RESTRICT` raises integrity errors).
+- Test partial unique indexes (e.g. unique email only where `deleted_at IS NULL`).
+- Test database-level check constraints (`CHECK (amount > 0)`).
 
-### Overriding Dependencies with `app.dependency_overrides`
-FastAPI provides `app.dependency_overrides` to swap out production dependencies (auth, database, external services) cleanly during tests:
+## 6. API & Transport Tests
+- **FastAPI / ASGI**:
+  - Use `httpx.AsyncClient(transport=ASGITransport(app=app), base_url="http://test")`.
+  - Override dependencies with `app.dependency_overrides[...]`; clear overrides in fixture teardown.
+- **Django / DRF**:
+  - Use `pytest-django`'s `api_client` (DRF `APIClient`).
+  - Authenticate using `client.force_authenticate(user=user)`.
+- Assert payload structure and values: verify private fields (password hashes, secret tokens) are never leaked.
 
-```python
-import pytest
-from src.main import app
-from src.api.dependencies import get_current_user, get_db
-from src.models.user import User
+## 7. Mocking Standards
+- Mock only boundaries you do not own: external third-party HTTP APIs, payment providers, message brokers, system clocks.
+- Use `respx` for `httpx` HTTP mocking (`assert_all_called=True`) or `responses` for `requests`.
+- Use `unittest.mock.patch` with `autospec=True` or `spec=` to catch signature drifts.
+- **Never mock internal domain services or repositories in integration and database tests.**
 
-@pytest.fixture(scope="function")
-def mock_authenticated_user(client: AsyncClient):
-    """Overrides authentication dependency with a test user."""
-    fake_user = User(id=1, email="tester@example.com", is_superuser=False)
-    
-    app.dependency_overrides[get_current_user] = lambda: fake_user
-    yield fake_user
-    app.dependency_overrides.pop(get_current_user, None)
-```
+## 8. What Every Feature Must Test
+- **Happy Path**: Valid inputs yield expected status codes and payloads.
+- **Edge & Boundary Conditions**: Max length strings, nullables, negative numbers, zero values.
+- **Validation Errors**: Missing fields or bad formats yield `422 Unprocessable Entity` or `400 Bad Request`.
+- **Authorization & Security (Mandatory)**:
+  - Unauthenticated (no token): `401 Unauthorized`.
+  - Insufficient role/permissions: `403 Forbidden`.
+  - Cross-tenant / IDOR attempt (accessing another user's resource): `404 Not Found` or `403 Forbidden`.
+- **Fault Handling**: Upstream network timeouts, database connection dropouts.
+- Use `@pytest.mark.parametrize` with explicit `ids=` for clean table-driven test cases.
 
-### Example Endpoint Test
-```python
-import pytest
-from httpx import AsyncClient
+## 9. Bug Fixes & Regression Testing
+Write the regression test first. Execute it and confirm it **fails** for the specific reported bug. Then implement the minimal surgical fix, and confirm the regression test passes.
 
-@pytest.mark.asyncio
-async def test_create_item_success(client: AsyncClient, mock_authenticated_user):
-    payload = {"name": "Test Item", "price": 49.99}
-    response = await client.post("/api/v1/items", json=payload)
-    
-    assert response.status_code == 201
-    data = response.json()
-    assert data["name"] == "Test Item"
-    assert data["price"] == 49.99
-    assert "id" in data
+## 10. Integrity Rules
+- Never delete, skip (`@pytest.mark.skip`), `xfail`, or weaken an assertion to make a test suite pass.
+- Tests must pass in any execution order and independently without shared mutable state.
+- Coverage targets: 80% overall, 90% critical business paths, 100% security & auth logic.
 
-@pytest.mark.asyncio
-async def test_create_item_validation_error(client: AsyncClient, mock_authenticated_user):
-    # Missing required 'name' field
-    payload = {"price": 49.99}
-    response = await client.post("/api/v1/items", json=payload)
-    
-    assert response.status_code == 422
-    assert "detail" in response.json()
-```
-
----
-
-## 4. Database Isolation with Transactional Rollbacks
-
-Never let tests persist state into each other. Use a nested transaction (savepoint) rollback pattern so each test starts with an empty/clean database state and rolls back automatically upon completion.
-
-```python
-import pytest
-from collections.abc import AsyncGenerator
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
-from src.main import app
-from src.api.dependencies import get_db
-from src.models.base import Base
-
-TEST_DATABASE_URL = "postgresql+asyncpg://postgres:postgres@localhost:5432/test_db"
-test_engine = create_async_engine(TEST_DATABASE_URL)
-TestSessionLocal = async_sessionmaker(test_engine, expire_on_commit=False)
-
-@pytest.fixture(scope="session", autouse=True)
-async def prepare_test_db():
-    async with test_engine.begin() as conn:
-        await conn.run_sync(Base.metadata.drop_all)
-        await conn.run_sync(Base.metadata.create_all)
-    yield
-    async with test_engine.begin() as conn:
-        await conn.run_sync(Base.metadata.drop_all)
-    await test_engine.dispose()
-
-@pytest.fixture(scope="function")
-async def db_session() -> AsyncGenerator[AsyncSession, None]:
-    """Runs each test in an isolated transaction that rolls back at completion."""
-    async with test_engine.connect() as connection:
-        transaction = await connection.begin()
-        session = AsyncSession(bind=connection, expire_on_commit=False)
-        
-        # Override the FastAPI route dependency
-        app.dependency_overrides[get_db] = lambda: session
-        
-        yield session
-        
-        app.dependency_overrides.pop(get_db, None)
-        await session.close()
-        await transaction.rollback()
-```
-
----
-
-## 5. Mocking Strategies & External Services
-
-### Safe Mocking Rules
-1. **Mock at system boundaries**: Mock third-party APIs (Stripe, Twilio, SendGrid), message queues, and external webhooks. Do not mock internal business logic or data structures unless strictly necessary.
-2. **Never mock what you do not own without specs**: Use `spec=TargetClass` or `autospec=True` to ensure mocked methods actually exist on the target class.
-3. **Mocking External HTTP Requests**: Use `respx` to intercept HTTP calls rather than patching raw `httpx.get` or `aiohttp` methods:
-
-```python
-import pytest
-import respx
-from httpx import Response
-
-@pytest.mark.asyncio
-@respx.mock
-async def test_payment_processing(client: AsyncClient, mock_authenticated_user):
-    # Intercept outgoing Stripe charge request
-    stripe_route = respx.post("https://api.stripe.com/v1/charges").mock(
-        return_value=Response(200, json={"id": "ch_123", "status": "succeeded"})
-    )
-    
-    response = await client.post("/api/v1/orders/1/pay")
-    assert response.status_code == 200
-    assert stripe_route.called
-```
-
----
-
-## 6. Parametrized Testing & Edge Cases
-
-Use `@pytest.mark.parametrize` to systematically test boundary conditions, authorization rules, and edge cases with minimal code duplication.
-
-```python
-import pytest
-
-@pytest.mark.parametrize(
-    "payload, expected_status, error_field",
-    [
-        ({"email": "not-an-email", "full_name": "Bob"}, 422, "email"),
-        ({"email": "bob@example.com", "full_name": ""}, 422, "full_name"),
-        ({"email": "bob@example.com"}, 422, "full_name"),
-    ],
-    ids=["invalid_email_format", "empty_name", "missing_required_field"]
-)
-@pytest.mark.asyncio
-async def test_user_creation_validation_edges(
-    client: AsyncClient, payload: dict, expected_status: int, error_field: str
-):
-    response = await client.post("/api/v1/users", json=payload)
-    assert response.status_code == expected_status
-    errors = response.json()["detail"]
-    assert any(error_field in e["loc"] for e in errors)
-```
-
----
-
-## 7. Testing Anti-Patterns to Avoid
-
-| Anti-Pattern | Why it is Dangerous | Remediation |
-| :--- | :--- | :--- |
-| **`time.sleep()` in tests** | Causes non-deterministic flakiness and slows test suite. | Use async event polling, wait conditions, or explicit mocks. |
-| **Database state leakage** | Test A creates data that causes Test B to fail if run in different order. | Use transactional rollback fixtures per test. |
-| **Mocking everything** | Tests pass 100% in CI but app fails in production due to broken contracts. | Test real database and real router bindings in integration tests. |
-| **Asserting only status codes** | `assert res.status_code == 200` passes even if payload is corrupt or empty. | Always assert on response payload structure, keys, and values. |
-| **Tests without negative cases** | Missing edge case validation allows regressions in error handlers. | Test 400, 401, 403, 404, 409, and 422 responses explicitly. |
-
----
-
-## 8. Automated Testing Checklist
-
-Before marking any testing task complete:
-- [ ] Are all new and modified endpoints covered by integration tests?
-- [ ] Does each test run independently without relying on execution order (`pytest-random-order`)?
-- [ ] Are database fixtures properly wrapped in transactional rollbacks?
-- [ ] Are third-party network calls completely mocked using `respx` or equivalent?
-- [ ] Are happy paths, boundary inputs, and validation failure paths explicitly asserted?
-- [ ] Have you verified the test suite passes cleanly: `pytest tests/ -v`?
-- [ ] Have linting and type checks passed: `ruff check` and `mypy`?
+## 11. Done Checklist
+- [ ] Fast tests run in isolation with `pytest -m "not slow"`.
+- [ ] Slow tests and database integration tests tagged with `@pytest.mark.slow` and `@pytest.mark.db`.
+- [ ] Concurrency and locking tests verify race condition safety without deadlocks.
+- [ ] Migration tests verify reversible schema upgrades and downgrades.
+- [ ] Authorization boundaries covered (401, 403, and cross-tenant access).
+- [ ] Database tests isolated with transaction rollbacks.
+- [ ] `ruff check` and `mypy` pass clean on all test files.
+- [ ] No unrelated tests edited or skipped.

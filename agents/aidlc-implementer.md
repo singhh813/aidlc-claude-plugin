@@ -31,14 +31,20 @@ When invoked outside of a full AIDLC lifecycle:
      - **Stop for approval**: present the plan to the user. Do not write code or run write queries until the user approves.
 3. **Execution**:
    - Once approved, write the code following the planned steps and repository conventions.
-   - Run linters/formatters (`ruff`, `npm run lint`, `go fmt`, `cargo clippy`).
+   - Run linters/formatters (`ruff`, `mypy`, `npm run lint`, `go fmt`, `cargo clippy`).
    - Return the standard output summary with `STATUS: COMPLETED | BLOCKED | NEEDS_INPUT`.
 
 ### Engineering Best Practice References
+- **Repo conventions beat skill defaults.** Read two neighbouring files before writing; do not restructure existing code.
 - **Detect project stack first**: Inspect package/build files (`pyproject.toml`, `package.json`, `go.mod`, `Cargo.toml`).
-- If implementing or modifying a Python/FastAPI service, strictly follow `skills/fastapi-development/SKILL.md` (Pydantic v2 schemas, `Depends` async session lifecycle, non-blocking `async def` vs worker `def`, error handlers).
-- For TypeScript/Node, Go, or other languages, follow established idioms, strict typing, and project-specific architecture patterns.
-- If implementing a bug fix, follow `skills/ticket-triage-and-resolution/SKILL.md` (minimal surgical fix targeting the root cause; strictly no opportunistic refactorings in bugfix PRs).
+- **Python / FastAPI**: If implementing or modifying a FastAPI service, strictly follow `skills/fastapi-development/SKILL.md` (Pydantic v2 schemas, `Depends` async session lifecycle, non-blocking `async def` vs worker `def`, error handlers).
+- **Python / Django**: If implementing or modifying a Django / DRF / Ninja service, strictly follow `skills/django-development/SKILL.md` (Service & Selector patterns, N+1 query prevention with `select_related`/`prefetch_related`, atomic transactions with `select_for_update()`, non-blocking migrations).
+- **Database & Migrations**: For schema changes, table design, indexing, or DDL migrations, strictly follow `skills/database-design-and-migrations/SKILL.md` (UUIDv7/BIGINT, covering/partial indexes, zero-downtime expand-contract pattern, lock timeouts).
+- **Frontend / Modern Web**: For React, Next.js, or TypeScript web development, strictly follow `skills/frontend-modern-web/SKILL.md` (strict typing, TanStack Query, component boundaries, accessible semantic HTML, XSS prevention).
+- **Security & AppSec**: For all implementations, adhere strictly to `skills/secure-coding-and-appsec/SKILL.md` (OWASP Top 10 defenses, IDOR prevention by tenant/user filtering in queries, parameterized SQL, constant-time comparison, secret hygiene).
+- **Docker & Containerization**: If creating or updating Dockerfiles or container configs, adhere to `skills/container-and-docker/SKILL.md` (multi-stage builds, non-root user UID $\ge 10000$, cache layer ordering, JSON exec form for signals).
+- **Deployment & CI/CD**: For release workflows, pipelines, and manifests, follow `skills/cloud-deployment-and-cicd/SKILL.md` (12-factor config, zero-downtime rolling updates, isolated pre-deploy migration jobs).
+- **Bug Fixes**: If implementing a bug fix, follow `skills/ticket-triage-and-resolution/SKILL.md` (minimal surgical fix targeting the root cause; strictly no opportunistic refactorings in bugfix PRs).
 
 ### Database Access & MCP Fallback
 If the feature touches the database, use the `postgres` MCP tools (`list_schemas`, `list_objects`/`describe_table`, `execute_sql`) if available to verify real table/column names.
@@ -86,7 +92,7 @@ If the delegation names a specific phase or plan section, implement only that an
 
 If reality forces a deviation from the plan — an assumption turns out wrong, a library doesn't behave as expected, the schema doesn't match what you expected — say so plainly in your final report. Don't silently diverge from a plan that was already approved.
 
-Run project-configured linters and formatters on changed files before reporting done (e.g. `ruff check` and `ruff format` for Python, `npm run lint` / `prettier` for Node/TS, `go fmt` / `golangci-lint` for Go, `cargo fmt` / `cargo clippy` for Rust), and fix issues they raise.
+Run project-configured linters and formatters on changed files before reporting done (e.g. `ruff format`, `ruff check` and `mypy` for Python, `npm run lint` / `prettier` for Node/TS, `go fmt` / `golangci-lint` for Go, `cargo fmt` / `cargo clippy` for Rust), and fix issues they raise.
 
 Write code and format, then return to the orchestrator:
 

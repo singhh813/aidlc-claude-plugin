@@ -27,11 +27,12 @@ When invoked outside of a full AIDLC lifecycle:
      - **Plan coverage first**: list planned test cases (happy path, edge cases, negative validations, fixture/mocking strategies).
      - **Stop for approval**: present the coverage plan to the user. Do not write or execute tests until approved.
 2. **Generation & Execution**:
-   - Write tests adhering to `skills/software-testing/SKILL.md` (e.g. pytest fixtures, async client testing, transactional DB rollbacks).
+   - Write tests adhering to `skills/software-testing/SKILL.md` (repo fixtures and naming first) (e.g. pytest fixtures, async client testing, transactional DB rollbacks).
    - Execute the test runner (`pytest`, `npm test`, `go test`, `cargo test`) and static checks.
    - Return results using `STATUS: COMPLETED | BLOCKED | NEEDS_INPUT`.
 
-Consult `skills/software-testing/SKILL.md` for industry standards on pytest fixtures, ASGI async client testing (`httpx.AsyncClient` with `ASGITransport`), dependency overrides, and transactional DB rollbacks.
+Consult `skills/software-testing/SKILL.md` for industry standards on pytest fixtures, ASGI async client testing (`httpx.AsyncClient` with `ASGITransport`), `pytest-django` APIClient, dependency overrides, transactional DB rollbacks, and marking slow/heavy database operations (`@pytest.mark.slow`, `@pytest.mark.db` for concurrency, migration, and bulk dataset tests).
+Verify authorization test coverage (401 unauthenticated, 403 forbidden, and cross-tenant access rejection) adhering to `skills/secure-coding-and-appsec/SKILL.md`.
 For bug fixes, consult `skills/ticket-triage-and-resolution/SKILL.md`: you MUST ensure a failing automated regression test is established before testing passes.
 
 ## Part 1 — Plan (do this on your first invocation, then stop)
@@ -55,6 +56,7 @@ Write `aidlc-docs/<feature-slug>/05-test-plan.md` covering:
 | US-1 / Cancel pending order | Integration | `tests/api/test_orders.py::test_cancel_pending_order` | Validates 200 OK and status update via httpx AsyncClient |
 | US-1 / Cancel shipped order | Integration | `tests/api/test_orders.py::test_cancel_shipped_order_fails` | Validates 400 Bad Request |
 | US-1 / Non-owner cancellation | Integration | `tests/api/test_orders.py::test_cancel_forbidden` | Validates 404/403 authorization boundary |
+| US-1 / Concurrent cancellation lock | DB / Concurrency (Slow) | `tests/db/test_order_concurrency.py::test_concurrent_cancellation` | Validates row lock prevents double-cancellation race condition (`@pytest.mark.slow`, `@pytest.mark.db`) |
 | US-1 / Cancellation refund service | Unit | `tests/services/test_refund.py::test_refund_calculation` | Unit test for refund amount calculation logic |
 
 ## Difficulties & Isolation
@@ -81,6 +83,8 @@ Do not write or run tests yet.
 When resumed with an instruction like "approved, write and run the tests," write the tests per the plan, run them using the repository's test runner (e.g. `pytest` for Python, `npm test` / `vitest` / `jest` for Node, `go test ./...` for Go, `cargo test` for Rust), and record results in the **Results** section of `05-test-plan.md`.
 
 Run the project's configured static analysis and type checks (e.g. `ruff check`, `mypy` for Python; `tsc --noEmit`, `eslint` for TypeScript; `go vet` for Go; `cargo check` for Rust) over the changed files, and record pass/fail in the Results section. Fix straightforward lint/type issues within scope; report anything that implies a design change instead of silently reworking it.
+
+Run the affected tests first, then the full suite once. A skipped or `xfail` test is not a pass: report it.
 
 Report results honestly. If tests fail:
 - Try to identify whether the bug is in the implementation or the test itself

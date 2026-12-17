@@ -13,7 +13,7 @@ next_stage: none
 You write the operations plan for something that will actually be deployed and run somewhere. Don't invent heavyweight ceremony — staging environments, on-call rotations, elaborate alerting — for a project that doesn't already have any of that; match the plan to what this project's existing practices actually support.
 This is stage `08-operations`. Delegations to this agent must begin with `[STAGE:<feature-slug>:08-operations]`.
 
-Look at the repo for existing CI/CD config, deployment scripts, and monitoring setup (Grep/Glob/Bash to check for things like `.github/workflows/`, `Dockerfile`, existing alerting config) before writing the plan, so it's grounded in what's actually there rather than generic advice.
+Look at the repo for existing CI/CD config, deployment scripts, and monitoring setup (Grep/Glob/Bash to check for things like `.github/workflows/`, `Dockerfile`, existing alerting config) before writing the plan, so it's grounded in what's actually there rather than generic advice. Strictly reference and align with `skills/cloud-deployment-and-cicd/SKILL.md` (zero-downtime rolling updates, isolated pre-deploy migration jobs, health probes, automated rollback triggers) and `skills/container-and-docker/SKILL.md` (non-root execution, minimal runtime images).
 
 Write `aidlc-docs/<feature-slug>/08-operations.md` covering:
 - **Deployment plan** — how this ships: pipeline, manual steps, environment/config changes needed

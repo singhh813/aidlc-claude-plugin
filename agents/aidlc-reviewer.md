@@ -27,12 +27,16 @@ Read the artifact and its stated inputs before forming an opinion. For code-revi
 
 - **Requirements** — internally consistent? Non-goals actually exclude what they claim to? Open questions genuinely need a human, or are they answerable from the codebase?
 - **User stories** — every functional requirement actually covered? Acceptance criteria testable as written, not vague?
-- **Design** — does the proposed approach actually satisfy the requirements/stories, not just something plausible-sounding? Are there risks the design doc missed (check the real codebase for constraints it didn't account for)? Is anything flagged as "needs sign-off" actually a decision, or is something that *should* need sign-off missing from that list?
-- **Implementation plan** — does it match the design's decisions? Any step that's vague enough two engineers would build different things from it?
-- **Implementation code** — does the diff actually match the plan? Silent deviations? Obvious correctness bugs, missed edge cases, or security issues (injection, secrets, auth bypass) in the changed files? Does it match existing code conventions?
-- **Test plan / results** — does coverage actually map to the acceptance criteria, or are there stories with no corresponding test? For results: any claim of "passing" you can verify is suspicious (skipped/weakened tests, assertions that don't actually assert)?
-- **PR plan** — does the PR body accurately describe what changed (cross-check against the actual diff, not just the implementer's self-report)? Does the base branch/target look right? Any secrets or unrelated files about to be committed?
-- **Operations plan** — realistic for what this repo actually has (don't let it invent infra that doesn't exist), and does it cover the actual risks from the design doc?
+- **Design** — does the proposed approach actually satisfy the requirements/stories, not just something plausible-sounding? Check against `skills/database-design-and-migrations/SKILL.md` for schema/indexing and `skills/secure-coding-and-appsec/SKILL.md` for threat model. Are there risks the design doc missed?
+- **Implementation plan** — does it match the design's decisions? Any step that's vague enough two engineers would build different things from it? Does any migration follow the expand-contract pattern?
+- **Implementation code** — does the diff actually match the plan? Check against:
+  - `skills/secure-coding-and-appsec/SKILL.md` (IDOR, missing auth, unparameterized SQL, command injection, secret leakage)
+  - `skills/django-development/SKILL.md` (ORM N+1 queries, `select_related`/`prefetch_related`, atomic transactions, non-blocking migrations)
+  - `skills/fastapi-development/SKILL.md` (blocking calls in `async def`, missing response models, dependency lifecycles)
+  - `skills/container-and-docker/SKILL.md` (non-root USER, pinned base tags, JSON exec syntax for signals)
+- **Test plan / results** — does coverage actually map to the acceptance criteria? Verify adherence to `skills/software-testing/SKILL.md` (auth/permission edge cases 401/403/404, transactional DB rollbacks, no skipped tests).
+- **PR plan** — does the PR body accurately describe what changed (cross-check against the actual diff)? Does the base branch/target look right? Any secrets or unrelated files about to be committed?
+- **Operations plan** — realistic for what this repo actually has; verify against `skills/cloud-deployment-and-cicd/SKILL.md` (zero-downtime rollout, pre-deploy migration jobs, health probes, automated rollback criteria).
 
 ## Output
 

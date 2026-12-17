@@ -37,7 +37,8 @@ class TestGateGuardHook(unittest.TestCase):
         )
         self.assertEqual(proc.returncode, 0, f"Hook crashed with code {proc.returncode}: {proc.stderr}")
         try:
-            return json.loads(proc.stdout)["hookSpecificOutput"]
+            output: dict = json.loads(proc.stdout)["hookSpecificOutput"]
+            return output
         except Exception as e:
             self.fail(f"Failed to parse hook stdout as JSON: {proc.stdout} | stderr: {proc.stderr} | err: {e}")
 
@@ -60,7 +61,12 @@ class TestGateGuardHook(unittest.TestCase):
 
     def test_stage_producing_agent_normalized_casing_and_separators(self):
         """Verifies that casing or separator variations (aidlc_implementer, Aidlc-Implementer) don't bypass checks."""
-        for variant in ["aidlc_implementer", "Aidlc-Implementer", "AIDLC_IMPLEMENTER", "aidlc implementer"]:
+        for variant in [
+            "aidlc_implementer",
+            "Aidlc-Implementer",
+            "AIDLC_IMPLEMENTER",
+            "aidlc implementer",
+        ]:
             payload = {
                 "tool_input": {
                     "subagent_type": variant,
@@ -96,6 +102,28 @@ class TestGateGuardHook(unittest.TestCase):
         res = self.run_hook(payload)
         self.assertEqual(res["permissionDecision"], "allow")
         self.assertIn("first stage", res["permissionDecisionReason"])
+
+    def test_first_stage_00_triage_allowed_without_state(self):
+        payload = {"tool_input": {"prompt": "[STAGE:my-feat:00-triage]\nTriage issue"}}
+        res = self.run_hook(payload)
+        self.assertEqual(res["permissionDecision"], "allow")
+        self.assertIn("first stage", res["permissionDecisionReason"])
+
+    def test_scope_allowed_after_triage_approved(self):
+        os.makedirs("aidlc-docs/my-feat")
+        with open("aidlc-docs/my-feat/.gate-state.json", "w") as f:
+            json.dump({"last_approved_stage": "00-triage", "enforcement": "on"}, f)
+        payload = {"tool_input": {"prompt": "[STAGE:my-feat:00-scope]\nAssess scope"}}
+        res = self.run_hook(payload)
+        self.assertEqual(res["permissionDecision"], "allow")
+
+    def test_requirements_denied_after_triage_without_fast_track(self):
+        os.makedirs("aidlc-docs/my-feat")
+        with open("aidlc-docs/my-feat/.gate-state.json", "w") as f:
+            json.dump({"last_approved_stage": "00-triage", "enforcement": "on"}, f)
+        payload = {"tool_input": {"prompt": "[STAGE:my-feat:01-requirements]\nDraft"}}
+        res = self.run_hook(payload)
+        self.assertEqual(res["permissionDecision"], "deny")
 
     def test_later_stage_denied_without_state(self):
         payload = {"tool_input": {"prompt": "[STAGE:my-feat:01-requirements]\nDraft requirements"}}
@@ -175,7 +203,14 @@ class TestGateGuardHook(unittest.TestCase):
         state_dir = Path("aidlc-docs") / "my-feat"
         state_dir.mkdir(parents=True, exist_ok=True)
         with open(state_dir / ".gate-state.json", "w", encoding="utf-8") as f:
-            json.dump({"last_approved_stage": "04-implementation-code", "mode": "fast-track", "enforcement": "on"}, f)
+            json.dump(
+                {
+                    "last_approved_stage": "04-implementation-code",
+                    "mode": "fast-track",
+                    "enforcement": "on",
+                },
+                f,
+            )
 
         payload = {"tool_input": {"prompt": "[STAGE:my-feat:06-pr-plan]\nCreate PR without testing"}}
         res = self.run_hook(payload)
@@ -197,12 +232,57 @@ class TestGateGuardHook(unittest.TestCase):
         state_dir = Path("aidlc-docs") / "my-feat"
         state_dir.mkdir(parents=True, exist_ok=True)
         with open(state_dir / ".gate-state.json", "w", encoding="utf-8") as f:
-            json.dump({"last_approved_stage": "00-scope", "human_reviewed": True, "enforcement": "on"}, f)
+            json.dump(
+                {
+                    "last_approved_stage": "00-scope",
+                    "human_reviewed": True,
+                    "approved_by": "alice",
+                    "enforcement": "on",
+                },
+                f,
+            )
 
         payload = {"tool_input": {"prompt": "[STAGE:my-feat:05-test-results]\nTest results"}}
         res = self.run_hook(payload)
         self.assertEqual(res["permissionDecision"], "allow")
         self.assertIn("human authority", res["permissionDecisionReason"])
+
+    def test_human_reviewed_without_approver_is_ignored(self):
+        state_dir = Path("aidlc-docs") / "my-feat"
+        state_dir.mkdir(parents=True, exist_ok=True)
+        (state_dir / ".gate-state.json").write_text(
+            json.dumps({"last_approved_stage": "00-scope", "human_reviewed": True}), encoding="utf-8"
+        )
+        res = self.run_hook({"tool_input": {"prompt": "[STAGE:my-feat:05-test-results]\nx"}})
+        self.assertEqual(res["permissionDecision"], "deny")
+
+    def test_human_reviewed_through_limits_override(self):
+        state_dir = Path("aidlc-docs") / "my-feat"
+        state_dir.mkdir(parents=True, exist_ok=True)
+        (state_dir / ".gate-state.json").write_text(
+            json.dumps(
+                {
+                    "last_approved_stage": "00-scope",
+                    "human_reviewed": True,
+                    "approved_by": "alice",
+                    "human_reviewed_through": "03-design",
+                }
+            ),
+            encoding="utf-8",
+        )
+        ok = self.run_hook({"tool_input": {"prompt": "[STAGE:my-feat:03-design]\nx"}})
+        self.assertEqual(ok["permissionDecision"], "allow")
+        late = self.run_hook({"tool_input": {"prompt": "[STAGE:my-feat:05-test-results]\nx"}})
+        self.assertEqual(late["permissionDecision"], "deny")
+
+    def test_empty_input_denied(self):
+        proc = subprocess.run([sys.executable, str(self.hook_script)], input="", capture_output=True, text=True)
+        self.assertEqual(json.loads(proc.stdout)["hookSpecificOutput"]["permissionDecision"], "deny")
+
+    def test_bypasses_written_to_audit_log(self):
+        self.run_hook({"tool_input": {"subagent_type": "aidlc-tester", "prompt": "[STANDALONE:test]\nx"}})
+        lines = Path("aidlc-docs/.gate-audit.jsonl").read_text(encoding="utf-8").splitlines()
+        self.assertEqual(json.loads(lines[-1])["event"], "standalone:test")
 
     def test_standalone_tag_allows_stage_producing_agent_without_prior_state(self):
         payload = {
@@ -309,6 +389,21 @@ class TestGateGuardHook(unittest.TestCase):
         res = self.run_hook(payload)
         self.assertEqual(res["permissionDecision"], "deny")
         self.assertIn("no stage approved yet", res["permissionDecisionReason"])
+
+    def test_namespaced_stage_agent_without_tag_denied(self):
+        payload = {"tool_input": {"subagent_type": "aidlc:aidlc-architect", "prompt": "Write the design"}}
+        res = self.run_hook(payload)
+        self.assertEqual(res["permissionDecision"], "deny")
+
+    def test_ops_after_pr_plan_allowed_when_api_verification_skipped(self):
+        state_dir = Path("aidlc-docs") / "no-api"
+        state_dir.mkdir(parents=True, exist_ok=True)
+        with open(state_dir / ".gate-state.json", "w", encoding="utf-8") as f:
+            json.dump({"last_approved_stage": "06-pr-plan", "enforcement": "on"}, f)
+
+        payload = {"tool_input": {"prompt": "[STAGE:no-api:08-operations]\nPlan ops"}}
+        res = self.run_hook(payload)
+        self.assertEqual(res["permissionDecision"], "allow")
 
 
 if __name__ == "__main__":

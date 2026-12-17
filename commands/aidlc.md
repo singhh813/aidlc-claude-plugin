@@ -12,7 +12,8 @@ Before spawning any subagent, assess the request size:
 
 ### 2. Multi-Agent Staged Flow (For Non-Trivial Features)
 If the change is non-trivial (new service, complex feature, database migration, or cross-cutting architecture):
-1. **Intake**: If the request contains a Jira ticket key (e.g. "PROJ-123"), delegate to `aidlc-jira-fetcher`; otherwise delegate to `aidlc-scoper`.
+1. **Intake**: If the request contains a Jira ticket key (e.g. "PROJ-123"), delegate to `aidlc-jira-fetcher` first. Then delegate to `aidlc-scoper` with the restated request.
+   - Cost-sensitive or well-specified ticket (clear acceptance criteria, no schema/auth change)? Use `/aidlc:quick` instead.
 2. **Auto-Pilot Progression (Zero Gate Delay on Low Risk)**:
    - Run on **Auto-Pilot** through intermediate stages (short design -> construction -> testing) without pausing for human approval at every step as long as intermediate outputs are clean (`STATUS: COMPLETED`).
    - Present the deliverables, diff, and test summary **once at the end** for human review and sign-off.

@@ -1,0 +1,9 @@
+{
+  "_note": "USD per million tokens. Edit to match your contract rates; models are matched by substring of the model id. Verify these values before using the cost numbers for decisions.",
+  "models": {
+    "opus": {"input": 15.0, "output": 75.0, "cache_write": 18.75, "cache_read": 1.5},
+    "sonnet": {"input": 3.0, "output": 15.0, "cache_write": 3.75, "cache_read": 0.3},
+    "haiku": {"input": 1.0, "output": 5.0, "cache_write": 1.25, "cache_read": 0.1},
+    "default": {"input": 3.0, "output": 15.0, "cache_write": 3.75, "cache_read": 0.3}
+  }
+}

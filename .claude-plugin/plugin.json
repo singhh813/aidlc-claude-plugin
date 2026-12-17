@@ -1,7 +1,7 @@
 {
   "name": "aidlc",
-  "version": "1.1.1",
-  "description": "AI-Driven Development Life Cycle (AIDLC) orchestrator and engineering skills suite: multi-agent staged workflows, FastAPI development, software testing, story writing & scoping, and bug vs. implementation ticket triage.",
+  "version": "1.4.0",
+  "description": "AI-Driven Development Life Cycle (AIDLC) orchestrator and engineering skills suite: multi-agent staged workflows, FastAPI & Django development, database design & migrations, modern frontend, containerization & Docker, cloud deployment & CI/CD, secure coding & AppSec, software testing, story writing & scoping, and bug vs. implementation ticket triage.",
   "author": {
     "name": "Harjinder Singh"
   }

@@ -5,7 +5,6 @@ Automated contract and integrity tests for AIDLC agent markdown definitions,
 tool permission bindings, template alignment, and skill schemas.
 """
 
-import os
 import re
 import sys
 import unittest
@@ -20,13 +19,14 @@ class TestAgentContracts(unittest.TestCase):
         self.agent_files = list(self.agents_dir.glob("*.md"))
         self.assertTrue(len(self.agent_files) > 0, "No agent markdown files found")
 
-    def parse_frontmatter(self, file_path: Path) -> dict:
+    def parse_frontmatter(self, file_path: Path) -> tuple[dict[str, str], str]:
         content = file_path.read_text(encoding="utf-8")
         match = re.match(r"^---\s*\n(.*?)\n---\s*\n", content, re.DOTALL)
-        self.assertIsNotNone(match, f"File {file_path.name} missing YAML frontmatter")
+        if not match:
+            self.fail(f"File {file_path.name} missing YAML frontmatter")
         fm_text = match.group(1)
 
-        data = {}
+        data: dict[str, str] = {}
         for line in fm_text.splitlines():
             line = line.strip()
             if not line or line.startswith("#") or line.startswith("-"):
@@ -130,6 +130,7 @@ class TestAgentContracts(unittest.TestCase):
         """Verifies that stage-producing agents declare valid stage IDs and reference [STAGE:...] tags."""
         sys.path.insert(0, str(REPO_ROOT / "hooks"))
         import importlib
+
         gate_guard = importlib.import_module("aidlc-gate-guard")
 
         for agent_name in gate_guard.STAGE_PRODUCING_AGENTS:
@@ -156,6 +157,14 @@ class TestAgentContracts(unittest.TestCase):
         tester_body = (self.agents_dir / "aidlc-tester.md").read_text(encoding="utf-8")
         self.assertIn("05-test-results", tester_body)
 
+    def test_triage_template_exists(self):
+        """Verifies the 00-triage template exists and contains required sections."""
+        template_file = REPO_ROOT / "skills" / "aidlc" / "assets" / "templates" / "triage.md"
+        self.assertTrue(template_file.exists(), "triage.md template missing")
+        content = template_file.read_text(encoding="utf-8")
+        for section in ("## Dedupe", "## Classification", "## Recommendation"):
+            self.assertIn(section, content)
+
     def test_pr_plan_template_exists(self):
         """Verifies the 06-pr-plan template exists and contains required sections."""
         template_file = REPO_ROOT / "skills" / "aidlc" / "assets" / "templates" / "pr-plan.md"
@@ -179,6 +188,9 @@ class TestAgentContracts(unittest.TestCase):
             "review.md",
             "dev.md",
             "test.md",
+            "quick.md",
+            "triage.md",
+            "metrics.md",
         ]
         for cmd_file in expected_commands:
             target = commands_dir / cmd_file
@@ -189,8 +201,36 @@ class TestAgentContracts(unittest.TestCase):
                 f"Command {cmd_file} missing description frontmatter",
             )
 
+    def test_all_skills_have_valid_frontmatter_and_contracts(self):
+        """Verifies all skills in skills/ contain valid frontmatter, matching names, and descriptions."""
+        skills_dir = REPO_ROOT / "skills"
+        skill_files = list(skills_dir.glob("*/SKILL.md"))
+        self.assertGreaterEqual(len(skill_files), 10, "Expected at least 10 skills in skills/")
+
+        for skill_file in skill_files:
+            skill_folder_name = skill_file.parent.name
+            data, body = self.parse_frontmatter(skill_file)
+
+            self.assertIn("name", data, f"Skill {skill_folder_name} missing 'name' in frontmatter")
+            self.assertEqual(
+                data["name"],
+                skill_folder_name,
+                f"Skill in folder '{skill_folder_name}' has mismatched name '{data['name']}'",
+            )
+            self.assertIn(
+                "description",
+                data,
+                f"Skill {skill_folder_name} missing 'description' in frontmatter",
+            )
+            self.assertTrue(
+                len(data["description"]) > 20,
+                f"Skill {skill_folder_name} has overly brief description",
+            )
+            self.assertTrue(
+                re.search(r"^#\s+.+", body, re.MULTILINE),
+                f"Skill {skill_folder_name} missing markdown top-level title",
+            )
+
 
 if __name__ == "__main__":
     unittest.main()
-
-
